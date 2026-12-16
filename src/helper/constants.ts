@@ -223,23 +223,26 @@ export type ToolbarBadgeState = "idle" | "pending" | "syncing" | "conflict" | "e
 
 export function buildToolbarStyle(state: ToolbarBadgeState): string {
   const selector = `#injected-ui-item-${TOOLBAR_KEY}-${PLUGIN_ID}`;
-  const dotColor =
-    state === "error"
-      ? "#ef4444"
-      : state === "conflict"
-      ? "#f59e0b"
-      : state === "syncing"
-      ? "#38bdf8"
-      : state === "pending"
-      ? "#10b981"
-      : "transparent";
-
+  // Match logseq-plugin-git-sync: red dot when working (blinking) or needing attention (solid)
   const showDot = state !== "idle";
-  const anim = state === "syncing" ? "animation: gdrive-pulse 1s linear infinite;" : "";
+  const dotColor = showDot ? "rgb(237, 66, 69)" : "transparent";
+  const anim = state === "syncing" ? "animation: gdrive-blink 1s linear infinite;" : "";
 
   return `
 ${selector} {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+${selector} > a.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ls-icon-color, var(--ls-secondary-text-color));
+  opacity: 0.72;
+}
+${selector} > a.button:hover {
+  opacity: 1;
 }
 ${selector}::after {
   display: ${showDot ? "block" : "none"};
@@ -247,16 +250,17 @@ ${selector}::after {
   position: absolute;
   width: 8px;
   height: 8px;
-  border-radius: 9999px;
+  border-radius: 100%;
   background-color: ${dotColor};
   right: 4px;
   top: 4px;
+  pointer-events: none;
   ${anim}
 }
-@keyframes gdrive-pulse {
-  0% { opacity: 0.25; transform: scale(0.85); }
-  50% { opacity: 1; transform: scale(1.1); }
-  100% { opacity: 0.25; transform: scale(0.85); }
+@keyframes gdrive-blink {
+  0% { opacity: 0; }
+  50% { opacity: 1; }
+  100% { opacity: 0; }
 }
 `;
 }
