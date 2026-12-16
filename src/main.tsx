@@ -149,6 +149,34 @@ if (isDevelopment) {
       }
     );
 
+    logseq.App.registerCommandPalette(
+      {
+        key: "export-rclone-conf",
+        label: "Google Drive Sync: Exportar rclone.conf para Android (Round Sync)",
+      },
+      async () => {
+        try {
+          const conf = await service.exportRcloneConfigForAndroid();
+          const blob = new Blob([conf], { type: "text/plain;charset=utf-8" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "rclone.conf";
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+          logseq.UI.showMsg(
+            "rclone.conf descargado. Impórtalo en Round Sync (Android) y borra el archivo temporal después.",
+            "success",
+            { timeout: 0 }
+          );
+        } catch (err) {
+          logseq.UI.showMsg((err as Error).message, "error", { timeout: 0 });
+        }
+      }
+    );
+
     // Initialize current graph state
     void service.refreshActiveGraph().then(() => {
       if (currentSettings().autoSyncOnStartup) {

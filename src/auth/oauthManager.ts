@@ -422,6 +422,53 @@ export class OAuthManager {
 
     return { revokedRemotely };
   }
+
+  /**
+   * Exports a standard rclone.conf snippet for importing the active Google Drive OAuth session
+   * directly into Round Sync / rclone on Android (bypassing Android localhost callback issues).
+   */
+  async buildRcloneConfig(options: {
+    remoteName?: string;
+    rootFolderId?: string;
+  } = {}): Promise<string> {
+    const [clientConfig, tokens] = await Promise.all([
+      this.getClientConfig(),
+      this.store.get<StoredTokenSet>(STORAGE_KEYS.tokens),
+    ]);
+
+    if (!clientConfig?.clientId || !tokens?.refreshToken) {
+      throw new Error("Conecta primero tu cuenta de Google en Windows antes de exportar rclone.conf.");
+    }
+
+    // Ensure access token is fresh before exporting
+    const freshAccessToken = await this.getValidAccessToken();
+    const updatedTokens = (await this.store.get<StoredTokenSet>(STORAGE_KEYS.tokens)) ?? tokens;
+
+    const tokenJson = JSON.stringify({
+      access_token: freshAccessToken,
+      token_type: "Bearer",
+      refresh_token: updatedTokens.refreshToken,
+      expiry: new Date(updatedTokens.expiresAt).toISOString(),
+    });
+
+    const remoteName = (options.remoteName || "gdrive").replace(/[^a-zA-Z0-9_-]/g, "");
+    const lines = [
+      `[${remoteName || "gdrive"}]`,
+      "type = drive",
+      `client_id = ${clientConfig.clientId}`,
+    ];
+    if (clientConfig.clientSecret) {
+      lines.push(`client_secret = ${clientConfig.clientSecret}`);
+    }
+    lines.push(`scope = ${updatedTokens.scopeMode}`);
+    if (options.rootFolderId) {
+      lines.push(`root_folder_id = ${options.rootFolderId}`);
+    }
+    lines.push(`token = ${tokenJson}`);
+    lines.push("");
+
+    return lines.join("\n");
+  }
 }
 
 async function readSafeOAuthError(response: Response): Promise<string> {

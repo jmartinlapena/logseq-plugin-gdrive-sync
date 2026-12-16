@@ -103,4 +103,43 @@ describe("OAuthManager", () => {
     expect(disconnectResult.revokedRemotely).toBe(true);
     expect((await oauth.getStatus()).connected).toBe(false);
   });
+
+  it("exports a valid rclone.conf for Round Sync on Android", async () => {
+    const now = 1_700_000_000_000;
+    const store = new MemoryKeyValueStore();
+    const fetchMock = vi.fn<typeof fetch>(async () =>
+      jsonResponse({
+        access_token: "ya29.test-access",
+        refresh_token: "1//test-refresh",
+        expires_in: 3600,
+        scope: OAUTH_SCOPES.drive,
+      })
+    );
+
+    const oauth = new OAuthManager(store, fetchMock, () => now);
+    await oauth.saveClientConfig({
+      clientId: "my-client.apps.googleusercontent.com",
+      clientSecret: "GOCSPX-my-secret",
+      scopeMode: "drive",
+    });
+    const prepared = await oauth.beginAuthorization("drive");
+    await oauth.completeAuthorizationFromUrl(
+      `${prepared.redirectUri}?code=code-ok&state=${encodeURIComponent(prepared.state)}`
+    );
+
+    const conf = await oauth.buildRcloneConfig({
+      remoteName: "gdrive-logseq",
+      rootFolderId: "folder-abc123",
+    });
+
+    expect(conf).toContain("[gdrive-logseq]");
+    expect(conf).toContain("type = drive");
+    expect(conf).toContain("client_id = my-client.apps.googleusercontent.com");
+    expect(conf).toContain("client_secret = GOCSPX-my-secret");
+    expect(conf).toContain("scope = drive");
+    expect(conf).toContain("root_folder_id = folder-abc123");
+    expect(conf).toContain('"access_token":"ya29.test-access"');
+    expect(conf).toContain('"refresh_token":"1//test-refresh"');
+    expect(conf).toContain('"token_type":"Bearer"');
+  });
 });

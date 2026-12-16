@@ -262,6 +262,15 @@ export class GDriveSyncService {
     await this.emitSnapshot();
   }
 
+  async exportRcloneConfigForAndroid(): Promise<string> {
+    const snap = await this.getSnapshot();
+    const conf = await this.oauth.buildRcloneConfig({
+      remoteName: "gdrive-logseq",
+      rootFolderId: snap.folderLink?.folderId,
+    });
+    return conf;
+  }
+
   // ---- Local Graph authorization & Folder linking -------------------------
 
   async authorizeLocalGraph(): Promise<{ directoryName: string; nameMatchesGraph: boolean }> {
