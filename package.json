@@ -1,7 +1,12 @@
 {
   "name": "logseq-plugin-gdrive-sync",
   "version": "0.1.0",
-  "description": "Bidirectional Google Drive synchronization plugin for Logseq Desktop (Windows) designed to pair with Android file sync.",
+  "description": "A Google Drive Sync plugin for logseq",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jmartinlapena/logseq-plugin-gdrive-sync.git"
+  },
   "main": "dist/index.html",
   "logseq": {
     "id": "logseq-plugin-gdrive-sync",
