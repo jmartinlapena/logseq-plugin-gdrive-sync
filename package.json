@@ -1,0 +1,33 @@
+{
+  "name": "logseq-plugin-gdrive-sync",
+  "version": "0.1.0",
+  "description": "Bidirectional Google Drive synchronization plugin for Logseq Desktop (Windows) designed to pair with Android file sync.",
+  "main": "dist/index.html",
+  "logseq": {
+    "id": "logseq-plugin-gdrive-sync",
+    "title": "Google Drive Sync",
+    "icon": "logo.svg"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@logseq/libs": "^0.0.17",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.7.2",
+    "vite": "^5.4.11",
+    "vitest": "^2.1.8"
+  }
+}

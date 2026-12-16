@@ -1,0 +1,217 @@
+import "@logseq/libs";
+import React from "react";
+import { createRoot } from "react-dom/client";
+import App from "./App";
+import { readPluginSettings, SETTINGS_SCHEMA, TOOLBAR_KEY } from "./helper/constants";
+import { getSyncService } from "./helper/sync";
+import { debounce } from "./helper/util";
+import "./index.css";
+
+const isDevelopment = import.meta.env.DEV;
+
+function mountApp(previewMode: boolean) {
+  const rootEl = document.getElementById("root");
+  if (!rootEl) return;
+  createRoot(rootEl).render(
+    <React.StrictMode>
+      <App previewMode={previewMode} />
+    </React.StrictMode>
+  );
+}
+
+if (isDevelopment) {
+  mountApp(true);
+} else {
+  console.log("=== logseq-plugin-gdrive-sync loaded ===");
+
+  logseq.ready(() => {
+    const service = getSyncService(false);
+    mountApp(false);
+
+    logseq.setMainUIInlineStyle({
+      position: "fixed",
+      zIndex: 999,
+      inset: "0",
+    });
+
+    logseq.useSettingsSchema(SETTINGS_SCHEMA);
+
+    let autoChangeTimer: ReturnType<typeof setTimeout> | undefined;
+    let periodicTimer: ReturnType<typeof setTimeout> | undefined;
+    let disposed = false;
+
+    const currentSettings = () =>
+      readPluginSettings(logseq.settings as Record<string, unknown> | undefined);
+
+    const runAutomaticSync = async (
+      trigger: "startup" | "focus" | "graph-change" | "db-change" | "periodic" | "hidden"
+    ) => {
+      if (disposed) return;
+      const snap = await service.getSnapshot();
+      // Never fire automatic background syncs before initial setup & first-link confirmation
+      if (
+        !snap.localAuthorized ||
+        !snap.oauth.connected ||
+        !snap.folderLink ||
+        !snap.syncState?.initialized
+      ) {
+        return;
+      }
+      await service.requestSync(trigger, {
+        requireInitialLinkConfirmation: true,
+        showNotifications: false,
+      });
+    };
+
+    const debouncedFocusSync = debounce(() => {
+      if (!currentSettings().autoSyncOnFocus) return;
+      void runAutomaticSync("focus");
+    }, 400);
+
+    const scheduleAutoSyncAfterChange = () => {
+      const settings = currentSettings();
+      if (!settings.autoSyncOnChange) return;
+      if (autoChangeTimer) clearTimeout(autoChangeTimer);
+      autoChangeTimer = setTimeout(() => {
+        autoChangeTimer = undefined;
+        if (disposed || !currentSettings().autoSyncOnChange) return;
+        void runAutomaticSync("db-change");
+      }, settings.autoSyncDelaySeconds * 1000);
+    };
+
+    const schedulePeriodicSync = () => {
+      if (disposed) return;
+      if (periodicTimer) clearTimeout(periodicTimer);
+      const intervalMs = currentSettings().periodicSyncIntervalSeconds * 1000;
+      periodicTimer = setTimeout(async () => {
+        periodicTimer = undefined;
+        if (disposed) return;
+        if (currentSettings().periodicSync) {
+          await runAutomaticSync("periodic");
+        }
+        schedulePeriodicSync();
+      }, intervalMs);
+    };
+
+    logseq.provideModel({
+      openGDriveSyncPanel() {
+        void service.refreshActiveGraph();
+        logseq.toggleMainUI();
+      },
+    });
+
+    logseq.App.registerUIItem("toolbar", {
+      key: TOOLBAR_KEY,
+      template: `<a data-on-click="openGDriveSyncPanel" class="button" title="Google Drive Sync"><i class="ti ti-cloud"></i></a>`,
+    });
+
+    logseq.App.registerCommandPalette(
+      {
+        key: "logseq-plugin-gdrive-sync:open",
+        label: "Google Drive Sync: Abrir panel",
+      },
+      () => {
+        void service.refreshActiveGraph();
+        logseq.showMainUI({ autoFocus: true });
+      }
+    );
+
+    logseq.App.registerCommandPalette(
+      {
+        key: "logseq-plugin-gdrive-sync:sync-now",
+        label: "Google Drive Sync: Sincronizar ahora",
+        keybinding: {
+          binding: "mod+alt+g",
+          mode: "global",
+        },
+      },
+      () => {
+        void service.requestSync("manual", { showNotifications: true });
+      }
+    );
+
+    logseq.App.registerCommandPalette(
+      {
+        key: "logseq-plugin-gdrive-sync:conflicts",
+        label: "Google Drive Sync: Ver conflictos",
+      },
+      () => {
+        void service.refreshActiveGraph();
+        window.dispatchEvent(new Event("gdrive-sync:open-conflicts"));
+        logseq.showMainUI({ autoFocus: true });
+      }
+    );
+
+    // Initialize current graph state
+    void service.refreshActiveGraph().then(() => {
+      if (currentSettings().autoSyncOnStartup) {
+        setTimeout(() => {
+          void runAutomaticSync("startup");
+        }, 1200);
+      }
+    });
+
+    // DB change listener: ignores plugin's own local writes to avoid sync loops
+    logseq.DB.onChanged(() => {
+      const accepted = service.markLocalDbChanged();
+      if (!accepted) return;
+      if (currentSettings().autoSyncOnChange) {
+        scheduleAutoSyncAfterChange();
+      }
+    });
+
+    // Graph switch: cancel/drain previous graph session safely BEFORE activating the new graph
+    logseq.App.onCurrentGraphChanged(async () => {
+      if (autoChangeTimer) {
+        clearTimeout(autoChangeTimer);
+        autoChangeTimer = undefined;
+      }
+      await service.refreshActiveGraph();
+      if (currentSettings().autoSyncOnGraphChange) {
+        setTimeout(() => {
+          void runAutomaticSync("graph-change");
+        }, 600);
+      }
+    });
+
+    // Focus & visibility triggers (window hide attempts a sync; abrupt close is not guaranteed)
+    const handleWindowFocus = () => {
+      debouncedFocusSync();
+    };
+
+    const handleVisibilityChange = () => {
+      const visibilityState = top?.document?.visibilityState;
+      if (visibilityState === "visible") {
+        debouncedFocusSync();
+      } else if (visibilityState === "hidden" && currentSettings().autoSyncOnHidden) {
+        void runAutomaticSync("hidden");
+      }
+    };
+
+    if (top) {
+      top.addEventListener("focus", handleWindowFocus);
+      top.document?.addEventListener("visibilitychange", handleVisibilityChange);
+    }
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        logseq.hideMainUI({ restoreEditingCursor: true });
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+
+    schedulePeriodicSync();
+
+    logseq.beforeunload(async () => {
+      disposed = true;
+      if (autoChangeTimer) clearTimeout(autoChangeTimer);
+      if (periodicTimer) clearTimeout(periodicTimer);
+      document.removeEventListener("keydown", handleKeyDown);
+      if (top) {
+        top.removeEventListener("focus", handleWindowFocus);
+        top.document?.removeEventListener("visibilitychange", handleVisibilityChange);
+      }
+      await service.coordinator.dispose();
+    });
+  });
+}
