@@ -269,6 +269,9 @@ export const App: React.FC<AppProps> = ({ previewMode = false }) => {
           </div>
 
           {feedback && <div className={`gd-alert ${feedback.kind}`}>{feedback.text}</div>}
+          {!feedback && snap.lastError && (
+            <div className="gd-alert danger">{snap.lastError}</div>
+          )}
 
           {/* First-link confirmation summary */}
           {snap.pendingInitialPlan && (
@@ -482,11 +485,21 @@ export const App: React.FC<AppProps> = ({ previewMode = false }) => {
         <footer className="gd-footer">
           <span>Última sync: {formatRelativeDate(snap.syncState?.lastSuccessAt)}</span>
           <span>
-            {snap.pendingLocalChanges
+            {snap.syncing
+              ? "Sincronizando…"
+              : snap.lastError
+              ? "Error"
+              : unresolvedConflicts.length > 0
+              ? `${unresolvedConflicts.length} conflicto(s)`
+              : snap.pendingInitialPlan
+              ? "Confirmar 1ª sync"
+              : !snap.localAuthorized || !snap.oauth.connected || !snap.folderLink
+              ? "Configuración pendiente"
+              : snap.pendingLocalChanges
               ? "Cambios pendientes"
               : snap.syncState?.initialized
-              ? "Al día"
-              : "Sin sincronizar"}
+              ? `Al día (${Object.keys(snap.syncState.baselines).length} archivos)`
+              : "Listo para 1ª sync"}
           </span>
         </footer>
       </div>

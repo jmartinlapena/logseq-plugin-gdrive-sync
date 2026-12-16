@@ -205,13 +205,18 @@ export class GDriveSyncService {
   private updateToolbarFromSnapshot(snap: SyncControllerSnapshot): void {
     const unresolvedConflicts =
       snap.syncState?.conflicts.filter((c) => !c.resolved).length ?? 0;
-    const needsSetup = !snap.localAuthorized || !snap.oauth.connected || !snap.folderLink;
+    const needsAttention =
+      !snap.localAuthorized ||
+      !snap.oauth.connected ||
+      !snap.folderLink ||
+      !snap.syncState?.initialized ||
+      Boolean(snap.pendingInitialPlan);
 
     let badge: ToolbarBadgeState = "idle";
     if (snap.syncing) badge = "syncing";
     else if (snap.lastError) badge = "error";
     else if (unresolvedConflicts > 0) badge = "conflict";
-    else if (snap.pendingLocalChanges || needsSetup) badge = "pending";
+    else if (snap.pendingLocalChanges || needsAttention) badge = "pending";
 
     setToolbarBadge(badge);
   }
