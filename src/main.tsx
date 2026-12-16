@@ -124,9 +124,16 @@ if (isDevelopment) {
       {
         key: "sync-now",
         label: "Google Drive Sync: Sincronizar ahora",
+        keybinding: {
+          binding: "mod+s",
+          mode: "global",
+        },
       },
       () => {
-        void service.requestSync("manual", { showNotifications: true });
+        // Brief delay so Logseq flushes the currently edited block to disk before syncing
+        setTimeout(() => {
+          void service.requestSync("manual", { showNotifications: true });
+        }, 350);
       }
     );
 
