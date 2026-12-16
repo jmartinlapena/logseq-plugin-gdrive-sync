@@ -24,7 +24,11 @@ if (isDevelopment) {
 } else {
   console.log("=== logseq-plugin-gdrive-sync loaded ===");
 
+  let booted = false;
+
   logseq.ready(() => {
+    if (booted) return;
+    booted = true;
     const service = getSyncService(false);
     mountApp(false);
 
@@ -107,7 +111,7 @@ if (isDevelopment) {
 
     logseq.App.registerCommandPalette(
       {
-        key: "logseq-plugin-gdrive-sync:open",
+        key: "open",
         label: "Google Drive Sync: Abrir panel",
       },
       () => {
@@ -118,12 +122,8 @@ if (isDevelopment) {
 
     logseq.App.registerCommandPalette(
       {
-        key: "logseq-plugin-gdrive-sync:sync-now",
+        key: "sync-now",
         label: "Google Drive Sync: Sincronizar ahora",
-        keybinding: {
-          binding: "mod+alt+g",
-          mode: "global",
-        },
       },
       () => {
         void service.requestSync("manual", { showNotifications: true });
@@ -132,7 +132,7 @@ if (isDevelopment) {
 
     logseq.App.registerCommandPalette(
       {
-        key: "logseq-plugin-gdrive-sync:conflicts",
+        key: "conflicts",
         label: "Google Drive Sync: Ver conflictos",
       },
       () => {
